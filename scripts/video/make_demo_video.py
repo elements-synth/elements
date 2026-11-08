@@ -5,7 +5,7 @@
   python3 scripts/video/make_demo_video.py INPUT.mp4 OUTPUT.mp4 --title "The Deformer" \\
       --subtitle "The Deformer as a sound shaping tool. Noise types + wavefolding" \\
       [--material 12] [--thickness 0.36] [--deform 1] [--noise 0] [--freq 2.8] [--time 3] [--no-sphere] \\
-      [--fade-start 50] [--intro 3.5] [--version v1.0.0] [--no-bars] [--bars-opacity 0.22]
+      [--fade-start 50] [--intro 3.5] [--version v1.0.0] [--no-bars] [--bars-opacity 0.22] [--backdrop IMG --backdrop-opacity 0.5]
 
 --material: index in the plugin (0 Diamond, 1 Water, 2 Amber, 3 Ruby, 4 Gold, 5 Emerald, 6 Amethyst, 7 Sapphire,
             8 Copper, 9 Obsidian, 10 Alexandrite, 11 Malachite, 12 Neodymium). --noise: 0 Simplex, 1 Alligator, 2 Worley.
@@ -78,7 +78,22 @@ def band_levels(audio_in, nframes):
         y = np.maximum(lvl[k], y * 0.95); out[k] = y
     return out
 
-def write_glow(proc, levels, side, H, opacity):
+def make_backdrop(path, CW, H, strength, c0, c1, zoom=1.0, shift=0.0, crop=None):
+    """Image cover-fitted to the CW x H canvas (centre crop), dimmed toward the docs gradient by `strength` (0..1)."""
+    im = Image.open(path).convert("RGB")
+    if crop:                                         # x0,y0,x1,y1 as fractions of the image: use only this region
+        x0, y0, x1, y1 = crop
+        im = im.crop((int(x0 * im.width), int(y0 * im.height), int(x1 * im.width), int(y1 * im.height)))
+    sc = max(CW / im.width, H / im.height) * zoom
+    im = im.resize((int(np.ceil(im.width * sc)), int(np.ceil(im.height * sc))), Image.LANCZOS)
+    l, t = (im.width - CW) // 2 + int(round(shift * CW)), (im.height - H) // 2
+    l = min(max(l, 0), im.width - CW)               # shift > 0 moves the picture to the LEFT (needs zoom > 1 for slack)
+    img = np.asarray(im.crop((l, t, l + CW, t + H)), np.float32)
+    g = np.linspace(0, 1, H)[:, None, None]
+    grad = np.array(c0, np.float32) + (np.array(c1, np.float32) - np.array(c0, np.float32)) * g
+    return grad + (img - grad) * strength
+
+def write_glow(proc, levels, side, H, opacity, backdrop=None):
     """Soft light spilling out of the capture's left/right edges (not bars): the Elements logo's blue->green gradient
     split in two halves (blue..teal left, teal..green right), top to bottom; brightness follows the audio."""
     nb = 2 * N_BARS; Ws = 2 * side
@@ -88,7 +103,10 @@ def write_glow(proc, levels, side, H, opacity):
     d = np.arange(side) / side                        # 0 at the capture's edge, 1 at the screen edge
     fall = np.exp(-d / 0.42)[None, :] * (1 - d ** 2)[None, :]
     falls = [fall[:, ::-1], fall]                     # left strip: edge on the right; right strip: edge on the left
-    bg = np.array(BG, np.float32)[None, None, :]
+    bgs = [np.array(BG, np.float32)[None, None, :]] * 2
+    if backdrop is not None:                          # textured base under the glow: left strip, right strip
+        bgs = [backdrop[:, :side], backdrop[:, -side:]]
+    dither = np.random.default_rng(7).random((H, side, 1)).astype(np.float32)   # static RPDF dither
     k3 = np.array([1, 2, 1]) / 4
     try:
         for lv in levels:
@@ -97,7 +115,7 @@ def write_glow(proc, levels, side, H, opacity):
                 prof = lv[h * N_BARS:(h + 1) * N_BARS]
                 for _ in range(2): prof = np.convolve(np.pad(prof, 1, mode="edge"), k3, "valid")
                 I = np.interp(yy, np.arange(N_BARS), 0.08 + 0.92 * prof)[:, None] * falls[h] * opacity
-                frame[:, h * side:(h + 1) * side] = (bg + (colrow[h][:, None, :] - bg) * I[..., None]).astype(np.uint8)
+                frame[:, h * side:(h + 1) * side] = np.clip(np.floor(bgs[h] + (colrow[h][:, None, :] - bgs[h]) * I[..., None] + dither), 0, 255).astype(np.uint8)
             proc.stdin.write(frame.tobytes())
         proc.stdin.close()
     except BrokenPipeError:   # ffmpeg finished first (overlay eof_action=endall): the output is complete
@@ -134,6 +152,12 @@ def main():
     p.add_argument("--intro", type=float, default=3.5); p.add_argument("--fade-start", type=float, default=50.0)
     p.add_argument("--no-bars", action="store_true", help="keep the native capture size (no 16:9 canvas / spectrum strips)")
     p.add_argument("--bars-opacity", type=float, default=0.22)
+    p.add_argument("--backdrop", help="image (e.g. a mineral texture) layered behind the capture, visible at the side strips")
+    p.add_argument("--backdrop-zoom", type=float, default=1.0, help="enlarge the image (gives room to shift it)")
+    p.add_argument("--backdrop-shift", type=float, default=0.0, help="move the image left by this fraction of the width (negative = right)")
+    p.add_argument("--crf", type=int, default=15, help="x264 quality (lower = bigger/cleaner); -tune grain keeps the dither so dark gradients don't band")
+    p.add_argument("--backdrop-crop", help="x0,y0,x1,y1 (fractions 0..1) region of the backdrop image to use")
+    p.add_argument("--backdrop-opacity", type=float, default=0.5, help="0 = plain gradient, 1 = full image")
     p.add_argument("--keep-dir", help="keep the intermediate PNGs here")
     a = p.parse_args()
     d = a.keep_dir or tempfile.mkdtemp(prefix="elements_video_"); os.makedirs(d, exist_ok=True)
@@ -149,7 +173,7 @@ def main():
     card = os.path.join(d, "intro.png")
     cardargs = [str(CW if bars else W), str(H)] + ([str(W)] if bars else [])
     subprocess.check_call([sys.executable, os.path.join(ROOT, "scripts", "video", "make_intro_card.py"), card, a.title, a.subtitle, a.version, sphere or "-"] + cardargs, cwd=ROOT)
-    enc = ["-r", str(FPS), "-c:v", "libx264", "-crf", "17", "-preset", "slow", "-pix_fmt", "yuv420p",
+    enc = ["-r", str(FPS), "-c:v", "libx264", "-crf", str(a.crf), "-preset", "slow", "-tune", "grain", "-profile:v", "high", "-pix_fmt", "yuv420p",
            "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", a.output]
     intro = (f"[0:v]format=yuv420p,fade=t=in:st=0:d=0.7,fade=t=out:st={a.intro-0.7}:d=0.7,setsar=1[iv];"
              f"anullsrc=r=48000:cl=stereo,atrim=0:{a.intro},asetpts=N/SR/TB[ia];")
@@ -163,7 +187,9 @@ def main():
         levels = band_levels(a.input, nfr)
         grad = np.repeat(np.linspace(0, 1, H)[:, None, None], CW, 1)             # same top-to-bottom gradient as the intro card
         c0, c1 = np.array((17, 24, 32), float), np.array(BG, float)
-        Image.fromarray((c0 + (c1 - c0) * grad).astype(np.uint8)).save(os.path.join(d, "bg.png"))
+        bd = make_backdrop(a.backdrop, CW, H, a.backdrop_opacity, c0, c1, a.backdrop_zoom, a.backdrop_shift,
+                           [float(v) for v in a.backdrop_crop.split(',')] if a.backdrop_crop else None) if a.backdrop else None
+        Image.fromarray(((c0 + (c1 - c0) * grad) if bd is None else bd).astype(np.uint8)).save(os.path.join(d, "bg.png"))
         graph = (intro + audio +
                  f"[2:v]split[sa][sb];[sa]crop={side}:{H}:0:0[L];[sb]crop={side}:{H}:{side}:0[R];"
                  f"[3:v][L]overlay=0:0[b1];[b1][R]overlay={CW-side}:0[b2];[b2][1:v]overlay={side}:0:eof_action=endall,format=yuv420p,"
@@ -172,7 +198,7 @@ def main():
         proc = subprocess.Popen(inp + ["-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{2*side}x{H}", "-framerate", str(FPS), "-i", "pipe:0",
                                        "-loop", "1", "-framerate", str(FPS), "-t", f"{dur + 1:.3f}", "-i", os.path.join(d, "bg.png"),
                                        "-filter_complex", graph, "-map", "[v]", "-map", "[a]"] + enc, stdin=subprocess.PIPE)
-        write_glow(proc, levels, side, H, a.bars_opacity)
+        write_glow(proc, levels, side, H, a.bars_opacity, bd)
         if proc.wait(): sys.exit("ffmpeg failed")
     print("wrote", a.output, "| intermediates:", d)
 

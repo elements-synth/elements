@@ -11,12 +11,11 @@ ver = sys.argv[4] if len(sys.argv) > 4 else "v1.0.0"
 pic = sys.argv[5] if len(sys.argv) > 5 and sys.argv[5] != "-" else None
 W, H = (int(sys.argv[6]), int(sys.argv[7])) if len(sys.argv) > 7 else (1428, 1080)
 BW = int(sys.argv[8]) if len(sys.argv) > 8 else W
-img = Image.new("RGB", (W, H), BG0)
-px = img.load()
-for y in range(H):                       # same top-to-bottom gradient as the docs
-    t = y / (H - 1)
-    c = tuple(int(BG1[i] + (BG0[i] - BG1[i]) * t) for i in range(3))
-    for x in range(W): px[x, y] = c
+import numpy as np
+g = np.linspace(1, 0, H)[:, None, None]                  # same top-to-bottom gradient as the docs (17,24,32 -> 13,17,23)
+grad = np.array(BG1, float) + (np.array(BG0, float) - np.array(BG1, float)) * (1 - g)
+noise = np.random.default_rng(1).random((H, W, 1))       # dither: only ~4-9 levels span the whole height, plain rounding bands
+img = Image.fromarray(np.floor(np.broadcast_to(grad, (H, W, 3)) + noise).clip(0, 255).astype(np.uint8))
 d = ImageDraw.Draw(img)
 logo = Image.open("Source/elements-logo.png").convert("RGBA")
 lw = int(BW * 0.31); logo = logo.resize((lw, int(logo.height * lw / logo.width)), Image.LANCZOS)
