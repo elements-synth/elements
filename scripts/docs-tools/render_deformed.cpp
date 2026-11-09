@@ -1,4 +1,5 @@
-// (render_deformed.cpp: render_spheres.cpp + the Deformer mesh from Viewport3D::updateDisplacedSphere. Env: DEFORM FREQ NOISE TIME THICK)
+// (render_deformed.cpp: render_spheres.cpp + the Deformer mesh from Viewport3D::updateDisplacedSphere. Env: DEFORM FREQ NOISE TIME THICK;
+//  ROT=rx,ry,rz degrees turns the object (and its gizmo), GIZMO=1 draws the 3 rotation rings like Viewport3D::drawRotationGizmo)
 // Offline renderer for the docs: draws the real Elements PBR sphere (Shaders.h + HDR + per-material table)
 // into an RGBA buffer, one raw file per material. Usage: render_spheres <outdir> <size> <bg 0|1> <scene: key|three> [src: 0 sunset|1 daylight|2 led] [dist] [geometry 0 cube|1 sphere|2 torus|3 dodeca|4 teapot] [material -1=all]
 #define GL_SILENCE_DEPRECATION
@@ -134,6 +135,15 @@ int main(int argc, char** argv)
     proj(P, 45.0f, 1.0f, 0.1f, 100.0f); view(Vw, tilt, rotY, dist);
     const float D = 3.14159265359f / 180.0f; float cam[3] = { sinf(rotY*D)*cosf(tilt*D)*dist, -sinf(tilt*D)*dist, cosf(rotY*D)*cosf(tilt*D)*dist };
     float I4[16] = {1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1}, I3[9] = {1,0,0, 0,1,0, 0,0,1};
+    float M[16] = {1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1}, N3[9] = {1,0,0, 0,1,0, 0,0,1};
+    if (const char* r = getenv("ROT")) {   // R = Rz * Ry * Rx (column-major), the rotation part only
+        float rx = 0, ry = 0, rz = 0; sscanf(r, "%f,%f,%f", &rx, &ry, &rz); rx *= D; ry *= D; rz *= D;
+        float cx = cosf(rx), sx = sinf(rx), cy = cosf(ry), sy = sinf(ry), cz = cosf(rz), sz = sinf(rz);
+        float R[3][3] = {{cz*cy, cz*sy*sx - sz*cx, cz*sy*cx + sz*sx}, {sz*cy, sz*sy*sx + cz*cx, sz*sy*cx - cz*sx}, {-sy, cy*sx, cy*cx}};
+        for (int c = 0; c < 3; ++c) for (int rr = 0; rr < 3; ++rr) { M[c*4 + rr] = R[rr][c]; N3[c*3 + rr] = R[rr][c]; }
+    }
+    const bool gizmo = getenv("GIZMO") && atoi(getenv("GIZMO"));
+    const float lineW = getenv("LINEW") ? (float)atof(getenv("LINEW")) : 1.5f * S / 700.0f;
     float thickness = getenv("THICK") ? (float)atof(getenv("THICK")) : 0.5f;
 
     for (int m = 0; m < 13; ++m) {
@@ -151,7 +161,7 @@ int main(int argc, char** argv)
         glUseProgram(prog);
         auto L = [&](const char* n) { return glGetUniformLocation(prog, n); };
         glUniformMatrix4fv(L("u_viewMatrix"), 1, GL_FALSE, Vw); glUniformMatrix4fv(L("u_projMatrix"), 1, GL_FALSE, P);
-        glUniformMatrix3fv(L("u_normalMatrix"), 1, GL_FALSE, I3); glUniformMatrix4fv(L("u_modelMatrix"), 1, GL_FALSE, I4);
+        glUniformMatrix3fv(L("u_normalMatrix"), 1, GL_FALSE, N3); glUniformMatrix4fv(L("u_modelMatrix"), 1, GL_FALSE, M);
         glUniform1f(L("u_copyAlpha"), 1.0f);
         glUniform3f(L("u_albedo"), a[0], a[1], a[2]); glUniform1f(L("u_metallic"), mat.metallic); glUniform1f(L("u_roughness"), mat.roughness);
         glUniform3f(L("u_cameraPos"), cam[0], cam[1], cam[2]);
@@ -175,6 +185,19 @@ int main(int argc, char** argv)
         if (transparent) { glCullFace(GL_FRONT); glDepthMask(GL_FALSE); glDrawArrays(GL_TRIANGLES, 0, (GLsizei)verts.size()); glCullFace(GL_BACK); glDepthMask(GL_TRUE); glDrawArrays(GL_TRIANGLES, 0, (GLsizei)verts.size()); }
         else { glCullFace(GL_BACK); glDrawArrays(GL_TRIANGLES, 0, (GLsizei)verts.size()); }
         glDisable(GL_CULL_FACE); glDisable(GL_BLEND); glUseProgram(0);
+        if (gizmo) {   // same rings/colours/alpha/radius as Viewport3D::drawRotationGizmo(1.4), drawn in the object's frame
+            glMatrixMode(GL_PROJECTION); glLoadMatrixf(P); glMatrixMode(GL_MODELVIEW); glLoadMatrixf(Vw); glMultMatrixf(M);
+            glDisable(GL_LIGHTING); glEnable(GL_DEPTH_TEST); glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            glEnable(GL_LINE_SMOOTH); glLineWidth(lineW);
+            const float PI = 3.14159265359f, rad = 1.4f; const float col[3][4] = {{0.9f, 0.2f, 0.2f, 0.5f}, {0.2f, 0.9f, 0.2f, 0.5f}, {0.2f, 0.4f, 0.9f, 0.5f}};
+            for (int ax = 0; ax < 3; ++ax) {
+                glColor4f(col[ax][0], col[ax][1], col[ax][2], col[ax][3]); glBegin(GL_LINE_LOOP);
+                for (int i = 0; i < 128; ++i) { float an = 2 * PI * i / 128, c = rad * cosf(an), sn = rad * sinf(an);
+                    if (ax == 0) glVertex3f(0, c, sn); else if (ax == 1) glVertex3f(c, 0, sn); else glVertex3f(c, sn, 0); }
+                glEnd();
+            }
+            glDisable(GL_BLEND); glDisable(GL_LINE_SMOOTH); glLineWidth(1.0f);
+        }
         std::vector<unsigned char> px((size_t)S * S * 4);
         glReadPixels(0, 0, S, S, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
         char fn[512]; snprintf(fn, 512, "%s/m%02d.rgba", out.c_str(), m);

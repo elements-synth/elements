@@ -130,12 +130,15 @@ def build_renderer(d):
 
 def render_sphere(a, d, out_png):
     exe = build_renderer(d)
+    size = 1400 if a.gizmo else SIZE          # thin gizmo lines need the extra pixels (scaled down on the card)
     env = dict(os.environ, DEFORM=str(a.deform), FREQ=str(a.freq), NOISE=str(a.noise), TIME=str(a.time), THICK=str(a.thickness))
+    if a.gizmo: env["GIZMO"] = "1"; env["LINEW"] = str(a.gizmo_width * size / 700)
+    if a.rotation: env["ROT"] = a.rotation
     raw = {}
     for bg in (0, 1):   # black + white backgrounds recover the true alpha of the glass materials
         od = os.path.join(d, f"bg{bg}"); os.makedirs(od, exist_ok=True)
-        subprocess.check_call([exe, od, str(SIZE), str(bg), "kf1", "1", "5.8", "1", str(a.material)], cwd=TOOLS, env=env, stderr=subprocess.DEVNULL)
-        raw[bg] = np.fromfile(os.path.join(od, f"m{a.material:02d}.rgba"), np.uint8).reshape(SIZE, SIZE, 4)[::-1, :, :3].astype(float)
+        subprocess.check_call([exe, od, str(size), str(bg), "kf1", "1", str(a.sphere_dist), str(a.geometry), str(a.material)], cwd=TOOLS, env=env, stderr=subprocess.DEVNULL)
+        raw[bg] = np.fromfile(os.path.join(od, f"m{a.material:02d}.rgba"), np.uint8).reshape(size, size, 4)[::-1, :, :3].astype(float)
     alpha = np.clip(1 - (raw[1] - raw[0]).mean(axis=2) / 255, 0, 1)
     col = np.where(alpha[..., None] > 0.01, raw[0] / np.maximum(alpha[..., None], 0.01), 0)
     Image.fromarray(np.dstack([np.clip(col, 0, 255), alpha * 255]).astype(np.uint8)).save(out_png)
@@ -148,6 +151,14 @@ def main():
     p.add_argument("--material", type=int, default=12); p.add_argument("--thickness", type=float, default=0.36)
     p.add_argument("--deform", type=float, default=1.0); p.add_argument("--noise", type=int, default=0)
     p.add_argument("--freq", type=float, default=2.8); p.add_argument("--time", type=float, default=3.0)
+    p.add_argument("--geometry", type=int, default=1, help="intro picture: 0 cube, 1 sphere (the deformer), 2 torus, 3 dodecahedron, 4 teapot")
+    p.add_argument("--gizmo", action="store_true", help="draw the 3 rotation-gizmo rings around the intro picture")
+    p.add_argument("--gizmo-width", type=float, default=3.0, help="gizmo line width (at 700 px render size)")
+    p.add_argument("--rotation", help="rx,ry,rz degrees applied to the intro object and its gizmo")
+    p.add_argument("--sphere-dist", type=float, default=5.8, help="camera distance for the intro picture")
+    p.add_argument("--note", help="small text over the capture (exception to the 'no text' template), e.g. the 'made with Elements' line")
+    p.add_argument("--note-pos", default="132,833", help="x,y of the note's top-left in capture pixels")
+    p.add_argument("--note-size", type=int, default=15); p.add_argument("--note-start", type=float, default=1.0, help="seconds into the capture when the note fades in")
     p.add_argument("--no-sphere", action="store_true"); p.add_argument("--sphere-png", help="use this PNG instead of rendering")
     p.add_argument("--intro", type=float, default=3.5); p.add_argument("--fade-start", type=float, default=50.0)
     p.add_argument("--no-bars", action="store_true", help="keep the native capture size (no 16:9 canvas / spectrum strips)")
@@ -167,6 +178,19 @@ def main():
     if not a.no_sphere and not sphere:
         sphere = os.path.join(d, "sphere.png"); render_sphere(a, d, sphere)
     f = max(dur - a.fade_start, 0.1)
+    note = None
+    if a.note:
+        from PIL import ImageDraw, ImageFont
+        font = ImageFont.truetype(os.path.join(ROOT, "Source", "JetBrainsMono-Regular.ttf"), a.note_size)
+        w = int(ImageDraw.Draw(Image.new("RGB", (1, 1))).textlength(a.note, font=font)) + 4
+        im = Image.new("RGBA", (w, int(a.note_size * 1.4)), (0, 0, 0, 0))
+        ImageDraw.Draw(im).text((2, 0), a.note, font=font, fill=(150, 175, 198, 230))
+        note = os.path.join(d, "note.png"); im.save(note)
+    nx, ny = (int(v) for v in a.note_pos.split(","))
+    def note_graph(idx):            # (filter prefix, label of the capture stream): the note fades in over the capture
+        if not note: return "", "[1:v]"
+        return (f"[{idx}:v]format=rgba,fade=t=in:st={a.note_start}:d=0.7:alpha=1[nt];[1:v][nt]overlay={nx}:{ny}:eof_action=pass,format=yuv420p[cap];", "[cap]")
+    note_in = ["-loop", "1", "-framerate", str(FPS), "-t", f"{dur + 1:.3f}", "-i", note] if note else []
     CW = int(round(H * 16 / 9 / 2)) * 2
     bars = not a.no_bars and CW > W and (CW - W) % 2 == 0
     BGHEX = "0x%02x%02x%02x" % BG
@@ -180,8 +204,9 @@ def main():
     audio = f"[1:a]afade=t=out:st={a.fade_start}:d={f:.2f}[ma];"
     inp = ["ffmpeg", "-y", "-v", "error", "-loop", "1", "-framerate", str(FPS), "-t", str(a.intro), "-i", card, "-i", a.input]
     if not bars:
-        graph = (intro + f"[1:v]fade=t=out:st={a.fade_start}:d={f-0.1:.2f},setsar=1[mv];" + audio + "[iv][ia][mv][ma]concat=n=2:v=1:a=1[v][a]")
-        subprocess.check_call(inp + ["-filter_complex", graph, "-map", "[v]", "-map", "[a]"] + enc)
+        pre, cap = note_graph(2)
+        graph = (intro + pre + f"{cap}fade=t=out:st={a.fade_start}:d={f-0.1:.2f},setsar=1[mv];" + audio + "[iv][ia][mv][ma]concat=n=2:v=1:a=1[v][a]")
+        subprocess.check_call(inp + note_in + ["-filter_complex", graph, "-map", "[v]", "-map", "[a]"] + enc)
     else:
         side = (CW - W) // 2; nfr = int(round(dur * FPS))
         levels = band_levels(a.input, nfr)
@@ -190,13 +215,14 @@ def main():
         bd = make_backdrop(a.backdrop, CW, H, a.backdrop_opacity, c0, c1, a.backdrop_zoom, a.backdrop_shift,
                            [float(v) for v in a.backdrop_crop.split(',')] if a.backdrop_crop else None) if a.backdrop else None
         Image.fromarray(((c0 + (c1 - c0) * grad) if bd is None else bd).astype(np.uint8)).save(os.path.join(d, "bg.png"))
-        graph = (intro + audio +
+        pre, cap = note_graph(4)
+        graph = (intro + audio + pre +
                  f"[2:v]split[sa][sb];[sa]crop={side}:{H}:0:0[L];[sb]crop={side}:{H}:{side}:0[R];"
-                 f"[3:v][L]overlay=0:0[b1];[b1][R]overlay={CW-side}:0[b2];[b2][1:v]overlay={side}:0:eof_action=endall,format=yuv420p,"
+                 f"[3:v][L]overlay=0:0[b1];[b1][R]overlay={CW-side}:0[b2];[b2]{cap}overlay={side}:0:eof_action=endall,format=yuv420p,"
                  f"fade=t=out:st={a.fade_start}:d={f-0.1:.2f},setsar=1[mv];"
                  "[iv][ia][mv][ma]concat=n=2:v=1:a=1[v][a]")
         proc = subprocess.Popen(inp + ["-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{2*side}x{H}", "-framerate", str(FPS), "-i", "pipe:0",
-                                       "-loop", "1", "-framerate", str(FPS), "-t", f"{dur + 1:.3f}", "-i", os.path.join(d, "bg.png"),
+                                       "-loop", "1", "-framerate", str(FPS), "-t", f"{dur + 1:.3f}", "-i", os.path.join(d, "bg.png")] + note_in + [
                                        "-filter_complex", graph, "-map", "[v]", "-map", "[a]"] + enc, stdin=subprocess.PIPE)
         write_glow(proc, levels, side, H, a.bars_opacity, bd)
         if proc.wait(): sys.exit("ffmpeg failed")
