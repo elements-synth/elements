@@ -13,21 +13,28 @@ description: A synthesizer where light meets sound.
 
 ## Video demos
 
+### Elements v1.0.0
+
 <div class="video-grid">
   <a class="video-card" href="https://youtu.be/6RyDrWCNI4I">
     <img src="{{ '/assets/images/videos/deformer.jpg' | relative_url }}" alt="Video: the Elements Deformer reshaping a Neodymium sphere" loading="lazy">
     <span class="video-title">Deformer</span>
-    <span class="video-desc">Noise types + wavefolding in action (v1.0.0)</span>
-  </a>
-  <a class="video-card" href="https://www.youtube.com/watch?v=kIsSFacwmfY">
-    <img src="{{ '/assets/images/videos/light-material.jpg' | relative_url }}" alt="Video: light and material in Elements" loading="lazy">
-    <span class="video-title">Light × Material</span>
-    <span class="video-desc">Light intensity controls pitch, material controls timbre</span>
+    <span class="video-desc">Noise types + wavefolding in action</span>
   </a>
   <a class="video-card" href="https://youtu.be/dbQZpGW_NIk">
     <img src="{{ '/assets/images/videos/geometry-rotation.jpg' | relative_url }}" alt="Video: rotating a Neodymium torus in Elements, with its chorus trail" loading="lazy">
     <span class="video-title">Rotation</span>
-    <span class="video-desc">Rotation changes how light meets the surface, and the sound with it (v1.0.0)</span>
+    <span class="video-desc">Rotation changes how light meets the surface, and the sound with it</span>
+  </a>
+</div>
+
+### Elements beta v0.9.4
+
+<div class="video-grid">
+  <a class="video-card" href="https://www.youtube.com/watch?v=kIsSFacwmfY">
+    <img src="{{ '/assets/images/videos/light-material.jpg' | relative_url }}" alt="Video: light and material in Elements" loading="lazy">
+    <span class="video-title">Light × Material</span>
+    <span class="video-desc">Light intensity controls pitch, material controls timbre</span>
   </a>
   <a class="video-card" href="https://www.youtube.com/watch?v=WOz9LchJtqY">
     <img src="{{ '/assets/images/videos/viewport.jpg' | relative_url }}" alt="Video: the Elements 3D viewport" loading="lazy">
