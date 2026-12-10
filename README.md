@@ -2,7 +2,7 @@
 
 A VST3 synthesizer where **light generates sound**. Materials with real optical properties (Fresnel equations, wavelength-dependent transmission) shape harmonic spectra through physics simulation.
 
-**[Download v1.0.0](https://github.com/elements-synth/elements/releases/latest)** — macOS & Windows · Free
+**[Download v1.0.1](https://github.com/elements-synth/elements/releases/latest)** — macOS & Windows · Free
 
 **[Documentation](https://elements-synth.github.io/elements/)**
 
@@ -18,7 +18,7 @@ Rotating the object changes the angle between each face and the lights, producin
 
 ## Current State
 
-**v1.0.0**
+**v1.0.1**
 
 Core functionality working:
 

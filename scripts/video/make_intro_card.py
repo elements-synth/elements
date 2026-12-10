@@ -3,11 +3,14 @@
   python3 scripts/video/make_intro_card.py out.png "The Deformer" "Subtitle" [version] [image.png|-] [W H [BASE_W]]
   BASE_W: size the layout was designed at (default W). If W > BASE_W the card is a wider canvas: same absolute sizes, no border.
 """
-import sys
+import re, sys
 from PIL import Image, ImageDraw, ImageFont
 BG0, BG1, BORDER, MID, TEXT, ACCENT, AMETHYST = (13,17,23),(17,24,32),(31,45,61),(74,96,117),(208,228,240),(168,216,240),(181,123,238)
 out, title, sub = sys.argv[1:4]
-ver = sys.argv[4] if len(sys.argv) > 4 else "v1.0.0"
+def jucer_version():                                      # single source of truth for the plugin version
+    m = re.search(r'<JUCERPROJECT[^>]*\sversion="([^"]+)"', open("Elements.jucer").read())
+    return "v" + m.group(1)
+ver = sys.argv[4] if len(sys.argv) > 4 else jucer_version()
 pic = sys.argv[5] if len(sys.argv) > 5 and sys.argv[5] != "-" else None
 W, H = (int(sys.argv[6]), int(sys.argv[7])) if len(sys.argv) > 7 else (1428, 1080)
 BW = int(sys.argv[8]) if len(sys.argv) > 8 else W

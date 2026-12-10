@@ -5,7 +5,7 @@
   python3 scripts/video/make_demo_video.py INPUT.mp4 OUTPUT.mp4 --title "The Deformer" \\
       --subtitle "The Deformer as a sound shaping tool. Noise types + wavefolding" \\
       [--material 12] [--thickness 0.36] [--deform 1] [--noise 0] [--freq 2.8] [--time 3] [--no-sphere] \\
-      [--fade-start 50] [--intro 3.5] [--version v1.0.0] [--no-bars] [--bars-opacity 0.22] [--backdrop IMG --backdrop-opacity 0.5]
+      [--fade-start 50] [--intro 3.5] [--version vX.Y.Z (default: Elements.jucer)] [--no-bars] [--bars-opacity 0.22] [--backdrop IMG --backdrop-opacity 0.5]
 
 --material: index in the plugin (0 Diamond, 1 Water, 2 Amber, 3 Ruby, 4 Gold, 5 Emerald, 6 Amethyst, 7 Sapphire,
             8 Copper, 9 Obsidian, 10 Alexandrite, 11 Malachite, 12 Neodymium). --noise: 0 Simplex, 1 Alligator, 2 Worley.
@@ -17,7 +17,7 @@ left / teal..green right, high frequencies on top) spills from the capture's lef
 right edges and brightens with the capture's audio (FFT). Dim by design (--bars-opacity). --no-bars keeps the old
 native-size output.
 """
-import argparse, os, subprocess, sys, tempfile
+import argparse, os, re, subprocess, sys, tempfile
 import numpy as np
 from PIL import Image
 
@@ -147,7 +147,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("input"); p.add_argument("output")
     p.add_argument("--title", required=True); p.add_argument("--subtitle", required=True)
-    p.add_argument("--version", default="v1.0.0")
+    p.add_argument("--version", default=None, help="default: the version in Elements.jucer")
     p.add_argument("--material", type=int, default=12); p.add_argument("--thickness", type=float, default=0.36)
     p.add_argument("--deform", type=float, default=1.0); p.add_argument("--noise", type=int, default=0)
     p.add_argument("--freq", type=float, default=2.8); p.add_argument("--time", type=float, default=3.0)
@@ -196,6 +196,8 @@ def main():
     BGHEX = "0x%02x%02x%02x" % BG
     card = os.path.join(d, "intro.png")
     cardargs = [str(CW if bars else W), str(H)] + ([str(W)] if bars else [])
+    if a.version is None:
+        a.version = "v" + re.search(r'<JUCERPROJECT[^>]*\sversion="([^"]+)"', open(os.path.join(ROOT, "Elements.jucer")).read()).group(1)
     subprocess.check_call([sys.executable, os.path.join(ROOT, "scripts", "video", "make_intro_card.py"), card, a.title, a.subtitle, a.version, sphere or "-"] + cardargs, cwd=ROOT)
     enc = ["-r", str(FPS), "-c:v", "libx264", "-crf", str(a.crf), "-preset", "slow", "-tune", "grain", "-profile:v", "high", "-pix_fmt", "yuv420p",
            "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", a.output]

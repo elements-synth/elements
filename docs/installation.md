@@ -24,7 +24,7 @@ title: Installation · Elements
 
 ## Download
 
-Download the latest release (v1.0.0) from the [Elements releases page](https://github.com/elements-synth/elements/releases/latest).
+Download the latest release (v1.0.1) from the [Elements releases page](https://github.com/elements-synth/elements/releases/latest).
 
 - `Elements-VST3-macOS-Universal.zip`: macOS (Apple Silicon + Intel)
 - `Elements-VST3-Windows-x64.zip`: Windows 64-bit
