@@ -1030,6 +1030,10 @@ void ElementsSynth::noteOn(int noteNumber, float velocity)
         voice.fadeInRemaining = 0;
         // DON'T reset phase - continue where we left off for smooth waveform
 
+        // A re-pressed note is the newest note again: it must not be the first
+        // one stolen just because its voice was allocated long ago.
+        markVoiceNewest(existingVoice);
+
         // Retrigger filter envelope
         filterEnvAge = 0;
         filterEnvReleasing = false;
@@ -1067,24 +1071,8 @@ void ElementsSynth::noteOn(int noteNumber, float velocity)
     voice.fadeInRemaining = Voice::FADE_SAMPLES;  // Anti-click fade-in
     voice.phase = 0.0f;  // Start at phase 0
 
-    // Add to voice order for stealing
-    // Remove if already present
-    for (int i = 0; i < voiceOrderCount; ++i)
-    {
-        if (voiceOrder[i] == voiceIndex)
-        {
-            // Shift remaining elements
-            for (int j = i; j < voiceOrderCount - 1; ++j)
-                voiceOrder[j] = voiceOrder[j + 1];
-            --voiceOrderCount;
-            break;
-        }
-    }
-    // Add at end (newest)
-    if (voiceOrderCount < MAX_POLYPHONY)
-    {
-        voiceOrder[voiceOrderCount++] = voiceIndex;
-    }
+    // Add to voice order for stealing (newest at the end)
+    markVoiceNewest(voiceIndex);
 
     // Retrigger filter envelope (monophonic — always follows last note)
     filterEnvAge = 0;
@@ -1967,52 +1955,58 @@ void ElementsSynth::stealOldestVoice()
     // CLICK FIX 2: Mark oldest voice for soft fade-out instead of hard steal
     // This allows the voice to fade out gracefully before being reused.
     // The caller should call findFreeVoice() again after this.
-
-    // Find oldest non-releasing, non-stealing voice
-    for (int i = 0; i < voiceOrderCount; ++i)
+    //
+    // Releasing voices are stolen first (oldest first), held voices only when
+    // none is releasing. The other way round, a new chord played over the
+    // release tails of earlier chords stole its own just-started notes: each
+    // new note killed the previous one, and only the last one or two sounded.
+    for (int pass = 0; pass < 2; ++pass)
     {
-        int voiceIndex = voiceOrder[i];
-        if (voiceIndex >= 0 && voiceIndex < MAX_POLYPHONY &&
-            voices[voiceIndex].active && !voices[voiceIndex].releasing &&
-            !voices[voiceIndex].stealing)
+        const bool wantReleasing = (pass == 0);
+
+        for (int i = 0; i < voiceOrderCount; ++i)
         {
-            // Mark for soft kill - voice will fade out over FADE_SAMPLES
-            voices[voiceIndex].stealing = true;
-            voices[voiceIndex].stealFadeRemaining = Voice::FADE_SAMPLES;
+            int voiceIndex = voiceOrder[i];
+            if (voiceIndex >= 0 && voiceIndex < MAX_POLYPHONY &&
+                voices[voiceIndex].active && !voices[voiceIndex].stealing &&
+                voices[voiceIndex].releasing == wantReleasing)
+            {
+                // Mark for soft kill - voice will fade out over FADE_SAMPLES
+                voices[voiceIndex].stealing = true;
+                voices[voiceIndex].stealFadeRemaining = Voice::FADE_SAMPLES;
 
-            // Remove from voice order (it's dying)
-            for (int j = i; j < voiceOrderCount - 1; ++j)
-                voiceOrder[j] = voiceOrder[j + 1];
-            --voiceOrderCount;
+                // Remove from voice order (it's dying)
+                for (int j = i; j < voiceOrderCount - 1; ++j)
+                    voiceOrder[j] = voiceOrder[j + 1];
+                --voiceOrderCount;
 
-            DBG("stealOldestVoice: Marked voice " << voiceIndex << " for fade-out");
-            return;  // Don't return the index - let it fade out naturally
-        }
-    }
-
-    // If all voices are already releasing or stealing, mark the oldest releasing voice
-    for (int i = 0; i < voiceOrderCount; ++i)
-    {
-        int voiceIndex = voiceOrder[i];
-        if (voiceIndex >= 0 && voiceIndex < MAX_POLYPHONY &&
-            voices[voiceIndex].active && voices[voiceIndex].releasing &&
-            !voices[voiceIndex].stealing)
-        {
-            // Force this releasing voice to steal-fade (faster than release)
-            voices[voiceIndex].stealing = true;
-            voices[voiceIndex].stealFadeRemaining = Voice::FADE_SAMPLES;
-
-            for (int j = i; j < voiceOrderCount - 1; ++j)
-                voiceOrder[j] = voiceOrder[j + 1];
-            --voiceOrderCount;
-
-            DBG("stealOldestVoice: Marked releasing voice " << voiceIndex << " for fade-out");
-            return;
+                DBG("stealOldestVoice: Marked " << (wantReleasing ? "releasing " : "")
+                    << "voice " << voiceIndex << " for fade-out");
+                return;  // Don't return the index - let it fade out naturally
+            }
         }
     }
 
     // All voices are already stealing - nothing more we can do
     DBG("stealOldestVoice: All voices already stealing, cannot free more");
+}
+
+void ElementsSynth::markVoiceNewest(int voiceIndex)
+{
+    // Remove if already present
+    for (int i = 0; i < voiceOrderCount; ++i)
+    {
+        if (voiceOrder[i] == voiceIndex)
+        {
+            for (int j = i; j < voiceOrderCount - 1; ++j)
+                voiceOrder[j] = voiceOrder[j + 1];
+            --voiceOrderCount;
+            break;
+        }
+    }
+    // Add at end (newest)
+    if (voiceOrderCount < MAX_POLYPHONY)
+        voiceOrder[voiceOrderCount++] = voiceIndex;
 }
 
 float ElementsSynth::midiNoteToFrequency(int noteNumber)

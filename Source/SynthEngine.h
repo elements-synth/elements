@@ -521,6 +521,7 @@ private:
     int findFreeVoice();
     int findVoiceForNote(int noteNumber);
     void stealOldestVoice();  // Marks oldest voice for fade-out (soft steal)
+    void markVoiceNewest(int voiceIndex);  // Moves a voice to the newest end of voiceOrder
 
     float midiNoteToFrequency(int noteNumber);
 
