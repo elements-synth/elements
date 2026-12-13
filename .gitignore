@@ -48,3 +48,6 @@ elements-logo.svg
 scripts/docs-tools/pbr_table.inc
 scripts/__pycache__/
 scripts/docs-tools/mesh_funcs.inc
+
+# Python bytecode
+__pycache__/

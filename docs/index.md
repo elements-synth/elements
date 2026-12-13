@@ -13,7 +13,7 @@ description: A synthesizer where light meets sound.
 
 ## Video demos
 
-### Elements v1.0.0 and v1.0.1
+### Elements v1.0.1
 
 <div class="video-grid">
   <a class="video-card" href="https://youtu.be/6RyDrWCNI4I">
