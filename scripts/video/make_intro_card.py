@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Render an Elements-style intro card PNG.
   python3 scripts/video/make_intro_card.py out.png "The Deformer" "Subtitle" [version] [image.png|-] [W H [BASE_W]]
+  Env INTRO_PIC_H: picture height as a fraction of H (default 0.30). INTRO_PIC_W=logo: scale the picture to the logo's width instead.
   BASE_W: size the layout was designed at (default W). If W > BASE_W the card is a wider canvas: same absolute sizes, no border.
 """
-import re, sys
+import os, re, sys
 from PIL import Image, ImageDraw, ImageFont
 BG0, BG1, BORDER, MID, TEXT, ACCENT, AMETHYST = (13,17,23),(17,24,32),(31,45,61),(74,96,117),(208,228,240),(168,216,240),(181,123,238)
 out, title, sub = sys.argv[1:4]
@@ -28,7 +29,10 @@ verf = ImageFont.truetype("Source/JetBrainsMono-Regular.ttf", int(BW * 0.0105))
 gap1, gap2, gap3, rule = int(H * 0.025), int(H * 0.06), int(H * 0.025), int(H * 0.04)
 if pic:
     pi = Image.open(pic).convert("RGBA"); pi = pi.crop(pi.getbbox())
-    ph = int(H * 0.30); pi = pi.resize((int(pi.width * ph / pi.height), ph), Image.LANCZOS)
+    if os.environ.get("INTRO_PIC_W") == "logo":   # wide multi-object picture: exactly as wide as the logo
+        pi = pi.resize((lw, round(pi.height * lw / pi.width)), Image.LANCZOS)
+    else:
+        ph = int(H * float(os.environ.get("INTRO_PIC_H", "0.30"))); pi = pi.resize((int(pi.width * ph / pi.height), ph), Image.LANCZOS)
     gap_pic = int(H * 0.04)
 th, sh, vh = int(bold.size * 1.2), int(reg.size * 1.2), int(verf.size * 1.2)
 total = logo.height + gap1 + vh + gap2 + (pi.height + gap_pic if pic else 0) + th + rule + gap3 + sh
