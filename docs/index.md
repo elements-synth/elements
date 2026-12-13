@@ -13,7 +13,7 @@ description: A synthesizer where light meets sound.
 
 ## Video demos
 
-### Elements v1.0.0
+### Elements v1.0.0 and v1.0.1
 
 <div class="video-grid">
   <a class="video-card" href="https://youtu.be/6RyDrWCNI4I">
@@ -25,6 +25,11 @@ description: A synthesizer where light meets sound.
     <img src="{{ '/assets/images/videos/geometry-rotation.jpg' | relative_url }}" alt="Video: rotating a Neodymium torus in Elements, with its chorus trail" loading="lazy">
     <span class="video-title">Rotation</span>
     <span class="video-desc">Rotation changes how light meets the surface, and the sound with it</span>
+  </a>
+  <a class="video-card" href="https://youtu.be/bK9AJhvRit8">
+    <img src="{{ '/assets/images/videos/presets.jpg' | relative_url }}" alt="Video: the Amethyst Veil preset in Elements, an amethyst teapot with its chorus trail" loading="lazy">
+    <span class="video-title">Presets</span>
+    <span class="video-desc">Ten factory presets, from bass to choir</span>
   </a>
 </div>
 
