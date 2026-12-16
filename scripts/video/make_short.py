@@ -3,7 +3,7 @@
 
 Layout: logo + hook text on top, the 3D viewport (with its side panel and light bar) enlarged in the middle,
 the live SPECTRUM, OSC A and OSC B displays stacked underneath like in the plugin. No intro card and no fade-out, so the clip loops cleanly.
-3 s before the fade to black the subtitle cross-fades to --end-text (--end-text "" keeps the subtitle).
+The subtitle stays to the end unless --end-text is given (then it cross-fades to it 3 s before the fade to black).
 
   python3 make_short.py IN.mp4 OUT.mp4 --preset deform|rotate --title "Line 1|Line 2" --subtitle "..." \
       [--end-text "..."] [--fonts DIR] [--logo PNG] [--crf 15]
@@ -20,6 +20,8 @@ PRESETS = {  # viewport, spectrum, OSC A, OSC B boxes (all in capture pixels)
     "rotate": dict(view=(8, 102, 987, 903), spec=(1018, 121, 370, 60), oscA=(1018, 208, 370, 60), oscB=(1018, 292, 370, 60)),
     # Dec 2026 preset takes after the Presets-video crop (title bar removed, scaled to 1428x1080)
     "presets": dict(view=(8, 81, 1010, 924), spec=(1037, 99, 384, 64), oscA=(1037, 188, 384, 64), oscB=(1037, 274, 384, 64)),
+    # Dec 2026 raw .mov window capture, 2236x1742 (v1.0.2, Modulation Short)
+    "modulate": dict(view=(39, 174, 1549, 1416), spec=(1620, 201, 591, 99), oscA=(1620, 337, 591, 99), oscB=(1620, 470, 591, 99)),
 }
 LOGO_Y, LOGO_W = 90, 480
 GAP_LOGO_TITLE, GAP_TITLE_SUB, GAP_SUB_VIEW = 30, 10, 38
@@ -45,7 +47,7 @@ def main():
     ap.add_argument("--preset", required=True, choices=PRESETS)
     ap.add_argument("--title", required=True, help="use | for a line break")
     ap.add_argument("--subtitle", default="")
-    ap.add_argument("--end-text", default="Free  ·  VST3 + Standalone  ·  macOS & Windows", help='"" keeps the subtitle to the end')
+    ap.add_argument("--end-text", default="", help='optional end card that replaces the subtitle 3 s before the fade; default "" keeps the subtitle to the end (user preference since Dec 2026)')
     ap.add_argument("--fade-start", type=float, required=True, help="second where the fade to black begins; the clip ends when it completes")
     ap.add_argument("--fade-secs", type=float, default=2.5)
     ap.add_argument("--fonts", default="Source")
