@@ -32,7 +32,7 @@ Viewport3D::Viewport3D(ElementsAudioProcessor& p) : processor(p)
     openGLContext.setContinuousRepainting(false);  // Don't repaint automatically
 
     // Viewport hints (Houdini-style) — right-aligned above rotation row
-    hintLabel.setText("RMB  Orbit    Scroll  Zoom", juce::dontSendNotification);
+    hintLabel.setText("LMB  Orbit    RMB  Pan    Scroll  Zoom", juce::dontSendNotification);
     hintLabel.setFont(juce::Font(10.5f));
     hintLabel.setColour(juce::Label::textColourId, ElementsColors::text.withAlpha(0.35f));
     hintLabel.setJustificationType(juce::Justification::centredRight);
@@ -234,7 +234,7 @@ void Viewport3D::renderOpenGL()
 
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
-    glTranslatef(0.0f, 0.0f, -cameraDist);
+    glTranslatef(cameraPanX, cameraPanY, -cameraDist);
     glRotatef(cameraTilt, 1.0f, 0.0f, 0.0f);
     glRotatef(cameraRotY, 0.0f, 1.0f, 0.0f);
 
@@ -325,7 +325,7 @@ void Viewport3D::renderOpenGL()
 
         // Undo model matrix for the rest
         glLoadIdentity();
-        glTranslatef(0.0f, 0.0f, -cameraDist);
+        glTranslatef(cameraPanX, cameraPanY, -cameraDist);
         glRotatef(cameraTilt, 1.0f, 0.0f, 0.0f);
         glRotatef(cameraRotY, 0.0f, 1.0f, 0.0f);
     }
@@ -382,7 +382,7 @@ void Viewport3D::paint(juce::Graphics& g)
 
 void Viewport3D::resized()
 {
-    hintLabel.setBounds(getWidth() - 214, getHeight() - 90, 206, 14);
+    hintLabel.setBounds(getWidth() - 294, getHeight() - 90, 286, 14);
 }
 
 void Viewport3D::timerCallback()
@@ -561,7 +561,9 @@ Viewport3D::DragAxis Viewport3D::hitTestGizmo(juce::Point<float> mousePos)
         tz = y * sCX + z * cCX;
         y = ty; z = tz;
 
-        // Translate (camera distance)
+        // Translate (camera pan + distance)
+        x += cameraPanX;
+        y += cameraPanY;
         z -= cameraDist;
 
         // Perspective projection
@@ -619,18 +621,24 @@ Viewport3D::DragAxis Viewport3D::hitTestGizmo(juce::Point<float> mousePos)
 
 void Viewport3D::mouseDown(const juce::MouseEvent& e)
 {
-    // Right-click: orbit camera
-    if (e.mods.isRightButtonDown())
+    // Right-click (or Ctrl-click on a Mac trackpad): pan the view
+    if (e.mods.isPopupMenu())
+    {
+        isPanning = true;
+        lastOrbitPos = e.position;
+        return;
+    }
+
+    // Left-click on a gizmo ring: rotate the object; anywhere else: orbit the camera
+    lockedAxis = hitTestGizmo(e.position);
+
+    if (lockedAxis == DragAxis::None)
     {
         isOrbiting = true;
         lastOrbitPos = e.position;
         return;
     }
 
-    // Left-click: gizmo rotation
-    lockedAxis = hitTestGizmo(e.position);
-
-    if (lockedAxis != DragAxis::None)
     {
         isDragging = true;
         lastMousePos = e.position;
@@ -652,6 +660,21 @@ void Viewport3D::mouseDrag(const juce::MouseEvent& e)
         cameraRotY += dx * 0.4f;
         cameraTilt += dy * 0.4f;
         cameraTilt = juce::jlimit(-89.0f, 89.0f, cameraTilt);
+        lastOrbitPos = e.position;
+        needsRepaint = true;
+        return;
+    }
+
+    // Pan camera: the point under the mouse at the orbit centre's depth follows the mouse
+    if (isPanning)
+    {
+        float unitsPerPixel = 2.0f * cameraDist * std::tan(45.0f * 3.14159265f / 360.0f)
+                              / static_cast<float>(std::max(1, getHeight()));
+        cameraPanX += (e.position.x - lastOrbitPos.x) * unitsPerPixel;
+        cameraPanY -= (e.position.y - lastOrbitPos.y) * unitsPerPixel;
+        // keep the object reachable: never further than the camera distance off-centre
+        cameraPanX = juce::jlimit(-cameraDist, cameraDist, cameraPanX);
+        cameraPanY = juce::jlimit(-cameraDist, cameraDist, cameraPanY);
         lastOrbitPos = e.position;
         needsRepaint = true;
         return;
@@ -703,9 +726,10 @@ void Viewport3D::mouseDrag(const juce::MouseEvent& e)
 
 void Viewport3D::mouseUp(const juce::MouseEvent&)
 {
-    if (isOrbiting)
+    if (isOrbiting || isPanning)
     {
         isOrbiting = false;
+        isPanning = false;
         return;
     }
 
@@ -724,6 +748,17 @@ void Viewport3D::mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelD
 {
     cameraDist -= wheel.deltaY * 2.0f;
     cameraDist = juce::jlimit(2.5f, 20.0f, cameraDist);
+    needsRepaint = true;
+}
+
+void Viewport3D::mouseDoubleClick(const juce::MouseEvent& e)
+{
+    // Double-click away from the gizmo rings: back to the default camera
+    if (hitTestGizmo(e.position) != DragAxis::None) return;
+    cameraTilt = 25.0f;
+    cameraRotY = -30.0f;
+    cameraDist = 7.0f;
+    cameraPanX = cameraPanY = 0.0f;
     needsRepaint = true;
 }
 
@@ -1402,7 +1437,7 @@ void Viewport3D::buildViewMatrix(float* out, float tiltDeg, float rotYDeg, float
     out[0]  = cy;           out[1]  = sx*sy;        out[2]  = -cx*sy;       out[3]  = 0;
     out[4]  = 0;            out[5]  = cx;           out[6]  = sx;           out[7]  = 0;
     out[8]  = sy;           out[9]  = -sx*cy;       out[10] = cx*cy;        out[11] = 0;
-    out[12] = 0;            out[13] = 0;            out[14] = -dist;        out[15] = 1;
+    out[12] = cameraPanX;   out[13] = cameraPanY;   out[14] = -dist;        out[15] = 1;   // pan, view space
 }
 
 void Viewport3D::getCameraPosition(float* outPos, float tiltDeg, float rotYDeg, float dist)
@@ -1419,6 +1454,12 @@ void Viewport3D::getCameraPosition(float* outPos, float tiltDeg, float rotYDeg, 
     outPos[0] =  sy * cx * dist;
     outPos[1] = -sx * dist;
     outPos[2] =  cy * cx * dist;
+
+    // Pan moves the camera by -R^T * (panX, panY, 0), R = the view rotation in
+    // buildViewMatrix. x and y use the same sign convention as the orbit term above.
+    outPos[0] += cy * cameraPanX + sx * sy * cameraPanY;
+    outPos[1] += cx * cameraPanY;
+    outPos[2] += -sy * cameraPanX + sx * cy * cameraPanY;
 }
 
 void Viewport3D::renderGeometryPBR(const GeometryInstance* instances, int instanceCount)
@@ -2624,8 +2665,8 @@ LightPanel::LightPanel(ElementsAudioProcessor& p, int idx, const juce::String& n
     : processor(p), lightIndex(idx), lightName(name)
 {
     enableButton.setButtonText(name);
-    enableButton.setToggleState(p.isLightEnabled(idx), juce::dontSendNotification);
-    enableButton.addListener(this);
+    enableAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+        p.apvts, ElementsAudioProcessor::lightEnabledParamIds[idx], enableButton);
     addAndMakeVisible(enableButton);
 
     sourceCombo.addItem("Sunset", 1);
@@ -2678,7 +2719,7 @@ void LightPanel::resized()
 
 void LightPanel::buttonClicked(juce::Button*)
 {
-    processor.setLightEnabled(lightIndex, enableButton.getToggleState());
+    // On/off goes through enableAttachment (APVTS), nothing to do here
 }
 
 void LightPanel::comboBoxChanged(juce::ComboBox*)
@@ -4254,12 +4295,8 @@ void ElementsAudioProcessorEditor::loadPreset(const juce::File& file)
     updateDepthEnabled(audioProcessor.getBlendMode());
     refreshTransposeCombo();
 
-    // Refresh light panels: enable checkbox + source combo never got resynced after
-    // a preset load, so lights would come back on (audio/visual both correct) while
-    // the checkbox still showed unchecked from before the preset was loaded.
-    keyLightPanel->setEnabled(audioProcessor.isLightEnabled(0));
-    fillLightPanel->setEnabled(audioProcessor.isLightEnabled(1));
-    rimLightPanel->setEnabled(audioProcessor.isLightEnabled(2));
+    // Refresh light panels' source combos (not in APVTS). The on/off checkboxes
+    // follow their APVTS parameters through ButtonAttachment.
     keyLightPanel->setSource(audioProcessor.getLightSource(0));
     fillLightPanel->setSource(audioProcessor.getLightSource(1));
     rimLightPanel->setSource(audioProcessor.getLightSource(2));

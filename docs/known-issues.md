@@ -27,7 +27,7 @@ Elements has a fixed limit of **8 voices**. When a ninth note arrives, the oldes
 
 The plugin saves and restores its full state with your project:
 
-- All 35 automatable parameters (filter, envelopes, rotation, thickness, deform, light intensities, dual-oscillator and chorus controls, transpose, volume, etc.)
+- All 38 automatable parameters (filter, envelopes, rotation, thickness, deform, light on/off and intensities, dual-oscillator and chorus controls, transpose, volume, etc.)
 - Selected material (A and B), blend mode and geometry
 - Light source (Sunset / Daylight / LED Cool) and on/off state for each of the three lights
 

@@ -37,6 +37,7 @@ public:
     void mouseDrag(const juce::MouseEvent& e) override;
     void mouseUp(const juce::MouseEvent& e) override;
     void mouseMove(const juce::MouseEvent& e) override;
+    void mouseDoubleClick(const juce::MouseEvent& e) override;
     void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override;
 
     void resetRotation();
@@ -46,7 +47,7 @@ private:
     ElementsAudioProcessor& processor;
     juce::OpenGLContext openGLContext;
 
-    // "RMB Orbit  Scroll Zoom" hint. A child label (cached to an image by the
+    // "LMB Orbit  RMB Pan  Scroll Zoom" hint. A child label (cached to an image by the
     // editor) instead of text drawn in paint(): paint() on a GL-attached
     // component runs on every GL frame, and laying out/rasterising that text each
     // time showed up in the profile.
@@ -90,6 +91,10 @@ private:
     float cameraDist = 7.0f;     // distance from origin
     bool isOrbiting = false;
     juce::Point<float> lastOrbitPos;
+    // Camera pan: view-space offset (world units at the orbit centre), applied after the orbit rotation
+    float cameraPanX = 0.0f;
+    float cameraPanY = 0.0f;
+    bool isPanning = false;
 
     // Thickness for shader uniform
     float currentThickness = 1.0f;
@@ -681,8 +686,10 @@ namespace HelpContent
             "3D VIEWPORT\n"
             "\n"
             "CAMERA\n"
-            "  Right-click + drag: Orbit camera around object\n"
+            "  Left-click + drag: Orbit camera around object\n"
+            "  Right-click + drag: Pan the view\n"
             "  Scroll wheel: Zoom in / out\n"
+            "  Double-click: Reset the camera\n"
             "\n"
             "ROTATION GIZMO\n"
             "  Drag the colored rings to rotate the object:\n"
@@ -1323,6 +1330,8 @@ private:
     juce::String lightName;
 
     juce::ToggleButton enableButton;
+    // On/off is an APVTS parameter (automatable); declared after the button so it is destroyed first
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> enableAttachment;
     juce::ComboBox sourceCombo;
     juce::Label intensityLabel;
     juce::Slider intensitySlider;

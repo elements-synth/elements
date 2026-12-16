@@ -7,7 +7,7 @@ title: Parameters · Elements
 
 # Parameters
 
-Elements exposes **35 parameters** to your DAW for automation, and keeps a further group of selectors (materials, geometry, light sources and light on/off) that are controlled from the interface only. This page documents all of them, in the order of the signal path: scene, lights, oscillator blend, envelopes, filter, deformer, chorus, and output.
+Elements exposes **38 parameters** to your DAW for automation, and keeps a further group of selectors (materials, geometry and light sources) that are controlled from the interface only. This page documents all of them, in the order of the signal path: scene, lights, oscillator blend, envelopes, filter, deformer, chorus, and output.
 
 Every parameter below marked *Automatable* appears in your host's automation list under the name shown in bold. Everything marked *Saved with project* is restored when you reopen the session, and all of them are saved in presets.
 
@@ -82,10 +82,11 @@ Rotates the geometry on each axis. Rotation changes the angle at which the light
 Elements has three light slots: **Key**, **Fill** and **Rim**, each with its own source, on/off switch and intensity.
 
 **Light Enable (Key / Fill / Rim)**
-Switches each slot on or off. With all three lights off there is no light to shape, and the sound is silent.
+Switches each slot on or off. With all three lights off there is no light to shape, and the sound is silent. Switching lights on and off from automation is a quick way to jump between timbres, since each light adds its own colour to the spectrum.
 
+- Host names: **Key Light**, **Fill Light**, **Rim Light**
 - Default: Key on, Fill and Rim off
-- *Not automatable · Saved with project*
+- *Automatable* (since v1.0.2)
 
 ---
 
@@ -450,18 +451,18 @@ Master output volume. A soft clipper (tanh) is applied to the output. If you hea
 
 ## Automation summary
 
-> **In short:** all 35 parameters can be automated and are saved with the project. Only the material, geometry and light selectors are interface-only, and MUTE A is not saved.
+> **In short:** all 38 parameters can be automated and are saved with the project. Only the material, geometry and light source selectors are interface-only, and MUTE A is not saved.
 {: .tldr}
 
 <details markdown="1">
 <summary>Full automation and saving tables</summary>
 
-**Automatable and saved with the project (all 35):**
+**Automatable and saved with the project (all 38):**
 
 | Group | Parameters |
 |---|---|
 | Scene | Thickness, Rotation X / Y / Z |
-| Lights | Key / Fill / Rim Intensity |
+| Lights | Key / Fill / Rim Light (on/off), Key / Fill / Rim Intensity |
 | Blend | Blend Mode, Mix Amount, AM Depth, Osc B Detune |
 | Amp envelope | Envelope Mode, Attack, Decay, Sustain, Release |
 | Filter | Filter Type, Cutoff, Resonance, Filter Env Amt, Filter Attack / Decay / Sustain / Release |
@@ -475,7 +476,6 @@ Master output volume. A soft clipper (tanh) is applied to the output. If you hea
 |---|---|
 | Material A / Material B | Not automatable |
 | Geometry | Not automatable |
-| Light Enable (×3) | Not automatable |
 | Light Source (×3) | Not automatable |
 
 **Not saved:** MUTE A.

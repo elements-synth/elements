@@ -96,9 +96,15 @@ public:
     juce::RangedAudioParameter* getRotationZParam() { return apvts.getParameter("rotationZ"); }
 
     // Lights
-    void setLightEnabled(int index, bool enabled) { synth.setLightEnabled(index, enabled); }
+    // Light on/off lives in APVTS (lightEnabledKey/Fill/Rim); processBlock pushes it to the synth
+    static constexpr const char* lightEnabledParamIds[3] = { "lightEnabledKey", "lightEnabledFill", "lightEnabledRim" };
+    void setLightEnabled(int index, bool enabled)
+    {
+        if (auto* p = apvts.getParameter(lightEnabledParamIds[index]))
+            p->setValueNotifyingHost(enabled ? 1.0f : 0.0f);
+    }
     void setLightSource(int index, int sourceIndex) { synth.setLightSource(index, sourceIndex); }
-    bool isLightEnabled(int index) const { return synth.isLightEnabled(index); }
+    bool isLightEnabled(int index) const { return apvts.getRawParameterValue(lightEnabledParamIds[index])->load() >= 0.5f; }
     int getLightSource(int index) const { return synth.getLightSource(index); }
 
     // Filter

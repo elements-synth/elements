@@ -187,6 +187,16 @@ ElementsAudioProcessor::createParameterLayout()
         juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f, 1.0f),
         0.5f));
 
+    // Light on/off (Key/Fill/Rim). Before v1.0.2 these were plain XML attributes
+    // (lightEnabled0/1/2) that the host could not see; they are now automatable.
+    // Defaults match the synth: Key on, Fill and Rim off.
+    layout.add(std::make_unique<juce::AudioParameterBool>(
+        juce::ParameterID{"lightEnabledKey", 1}, "Key Light", true));
+    layout.add(std::make_unique<juce::AudioParameterBool>(
+        juce::ParameterID{"lightEnabledFill", 1}, "Fill Light", false));
+    layout.add(std::make_unique<juce::AudioParameterBool>(
+        juce::ParameterID{"lightEnabledRim", 1}, "Rim Light", false));
+
     // Envelope Mode: 0=Classic, 1=Physical
     layout.add(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{"envMode", 1},
@@ -572,6 +582,15 @@ void ElementsAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         }
     }
 
+    // Light on/off: sync from APVTS to synth (compared with the synth itself,
+    // so a state load or a host automation step is always picked up)
+    for (int i = 0; i < 3; ++i)
+    {
+        bool newEnabled = apvts.getRawParameterValue(lightEnabledParamIds[i])->load() >= 0.5f;
+        if (newEnabled != synth.isLightEnabled(i))
+            synth.setLightEnabled(i, newEnabled);
+    }
+
     // Envelope mode
     {
         int newMode = static_cast<int>(apvts.getRawParameterValue("envMode")->load());
@@ -878,7 +897,7 @@ void ElementsAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
     // Guardar estado de luces (enabled + source)
     for (int i = 0; i < 3; ++i)
     {
-        state->setAttribute("lightEnabled" + juce::String(i), synth.isLightEnabled(i));
+        state->setAttribute("lightEnabled" + juce::String(i), isLightEnabled(i));  // kept for builds before v1.0.2
         state->setAttribute("lightSource" + juce::String(i), synth.getLightSource(i));
     }
 
@@ -912,18 +931,30 @@ void ElementsAudioProcessor::setStateInformation (const void* data, int sizeInBy
         lastBlendMode = synth.getBlendMode();
         synth.setGeometry(static_cast<Geometry>(state->getIntAttribute("geometry", 0)));
 
-        // Restaurar estado de luces (enabled + source)
+        // Restaurar fuente de luces (source; on/off is an APVTS parameter, below)
         for (int i = 0; i < 3; ++i)
-        {
-            bool defaultEnabled = (i == 0);
-            synth.setLightEnabled(i, state->getBoolAttribute("lightEnabled" + juce::String(i), defaultEnabled));
             synth.setLightSource(i, state->getIntAttribute("lightSource" + juce::String(i), i));
-        }
 
         // Restaurar parámetros APVTS
         auto* apvtsXml = state->getChildByName(apvts.state.getType());
         if (apvtsXml != nullptr)
             apvts.replaceState(juce::ValueTree::fromXml(*apvtsXml));
+
+        // Migration: projects and presets saved before v1.0.2 (all factory presets
+        // included) have light on/off only as lightEnabled0/1/2 attributes. Use the
+        // attribute whenever the APVTS block has no value for that light, so a state
+        // can never inherit the previous preset's lights.
+        for (int i = 0; i < 3; ++i)
+        {
+            bool inApvts = false;
+            if (apvtsXml != nullptr)
+                for (auto* param : apvtsXml->getChildIterator())
+                    if (param->getStringAttribute("id") == lightEnabledParamIds[i])
+                        inApvts = true;
+
+            if (! inApvts)
+                setLightEnabled(i, state->getBoolAttribute("lightEnabled" + juce::String(i), i == 0));
+        }
 
         // Migration: old projects stored rotation as XML attributes (not in APVTS)
         if (state->hasAttribute("rotationX"))
