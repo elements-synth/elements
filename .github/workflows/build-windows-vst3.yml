@@ -3,6 +3,10 @@ name: Build Windows VST3
 on:
   push:
     branches: [main]
+    paths-ignore:   # these never change the Windows build
+      - 'docs/**'
+      - 'scripts/**'
+      - '**.md'
   workflow_dispatch:
 
 jobs:
